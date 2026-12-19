@@ -1,0 +1,123 @@
+networks:
+  aether-net:
+    driver: bridge
+
+volumes:
+  aether_data:
+
+services:
+  app:
+    build:
+      context: ./app
+    container_name: aether-app
+    ports:
+      - "8000:8000"
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4317
+      - DATA_DIR=/data
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+    volumes:
+      - aether_data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    depends_on:
+      - alloy
+    networks:
+      - aether-net
+
+  alloy:
+    image: grafana/alloy:latest
+    container_name: aether-alloy
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --stability.level=experimental
+      - /etc/alloy/config.alloy
+    ports:
+      - "12345:12345"
+      - "4317:4317"
+      - "4318:4318"
+    environment:
+      - AETHER_HMAC_SECRET=${AETHER_HMAC_SECRET:-}
+    volumes:
+      - ./configs/alloy/config.alloy:/etc/alloy/config.alloy:ro
+    depends_on:
+      - prometheus
+      - tempo
+      - loki
+    networks:
+      - aether-net
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: aether-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --enable-feature=exemplar-storage
+      - --web.enable-remote-write-receiver
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./configs/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./configs/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+    networks:
+      - aether-net
+
+  tempo:
+    image: grafana/tempo:latest
+    container_name: aether-tempo
+    command:
+      - -config.file=/etc/tempo/tempo.yml
+    ports:
+      - "3200:3200"
+    volumes:
+      - ./configs/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
+    networks:
+      - aether-net
+
+  loki:
+    image: grafana/loki:latest
+    container_name: aether-loki
+    command:
+      - -config.file=/etc/loki/loki.yml
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./configs/loki/loki.yml:/etc/loki/loki.yml:ro
+    networks:
+      - aether-net
+
+  alertmanager:
+    image: prom/alertmanager:latest
+    container_name: aether-alertmanager
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./configs/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    networks:
+      - aether-net
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: aether-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      - GF_AUTH_DISABLE_LOGIN_FORM=true
+    volumes:
+      - ./configs/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+      - tempo
+      - loki
+    networks:
+      - aether-net

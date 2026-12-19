@@ -1,0 +1,164 @@
+livedebugging {
+  enabled = true
+}
+
+otelcol.receiver.otlp "default" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+
+  output {
+    traces  = [otelcol.processor.redaction.pii.input]
+    logs    = [otelcol.processor.redaction.pii.input]
+    metrics = [otelcol.processor.redaction.pii.input]
+  }
+}
+
+otelcol.processor.redaction "pii" {
+  allow_all_keys = false
+
+  allowed_keys = [
+    // OpenTelemetry GenAI semantic conventions (gen_ai.*)
+    "gen_ai.system",
+    "gen_ai.provider.name",
+    "gen_ai.operation.name",
+    "gen_ai.conversation.id",
+    "gen_ai.request.model",
+    "gen_ai.request.temperature",
+    "gen_ai.request.max_tokens",
+    "gen_ai.request.top_p",
+    "gen_ai.request.frequency_penalty",
+    "gen_ai.request.presence_penalty",
+    "gen_ai.request.stop_sequences",
+    "gen_ai.response.id",
+    "gen_ai.response.model",
+    "gen_ai.response.finish_reasons",
+    "gen_ai.usage.input_tokens",
+    "gen_ai.usage.output_tokens",
+    "gen_ai.tool.name",
+    "gen_ai.evaluation.result",
+    "gen_ai.prompt",
+    "gen_ai.completion",
+    "gen_ai.input.messages",
+    "gen_ai.output.messages",
+
+    // AETHER AI domain attributes (aether.*)
+    "aether.request_id",
+    "aether.session_id",
+    "aether.user_id",
+    "aether.route",
+    "aether.model",
+    "aether.model.mode",
+    "aether.provider",
+    "aether.fallback",
+    "aether.fallback_reason",
+    "aether.latency_ms",
+    "aether.cost_usd",
+    "aether.cost_inr",
+    "aether.doc.id",
+    "aether.doc.version",
+    "aether.doc.status",
+    "aether.doc.similarity",
+    "aether.prefer_stale",
+    "aether.tool.status",
+    "aether.loop_blocked",
+    "aether.stale_policy",
+    "aether.budget_pct",
+    "aether.budget_action",
+    "aether.trust_score",
+    "aether.trust_band",
+    "aether.replay_of",
+    "aether.guardrail.status",
+    "aether.pii.redacted",
+    "aether.prompt",
+    "aether.response",
+    "aether.eval.score",
+
+    // Correlation & service identity
+    "trace_id",
+    "span_id",
+    "service.name",
+    "service.version",
+    "deployment.environment",
+
+    // HTTP attributes (http.*)
+    "http.method",
+    "http.route",
+    "http.status_code",
+    "http.url",
+    "http.target",
+    "http.scheme",
+    "http.host",
+    "http.user_agent",
+    "http.request.method",
+    "http.response.status_code",
+
+    // Database attributes (db.*)
+    "db.system",
+    "db.name",
+    "db.operation",
+    "db.statement",
+    "db.query.text",
+    "db.collection.name",
+    "db.namespace",
+    "db.operation.name",
+  ]
+
+  // RE2 patterns for Indian PII
+  blocked_values = [
+    // Indian PAN (e.g., ABCDE1234F)
+    "[A-Z]{5}[0-9]{4}[A-Z]{1}",
+    // Indian Aadhaar (12 digits, optional spaces)
+    "\\b\\d{4}\\s?\\d{4}\\s?\\d{4}\\b",
+    // Indian UPI ID (e.g., name@upi, user.123@okicici)
+    "[a-zA-Z0-9.\\-_]{2,}@[a-zA-Z]{2,}",
+  ]
+
+  hash_function = "hmac-sha256"
+  hmac_key      = coalesce(sys.env("AETHER_HMAC_SECRET"), "aether-local-dev-hmac-secret-key-32b")
+  summary       = "info"
+
+  output {
+    traces  = [otelcol.processor.batch.default.input]
+    logs    = [otelcol.processor.batch.default.input]
+    metrics = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+  output {
+    traces  = [otelcol.exporter.otlp.tempo.input]
+    logs    = [otelcol.exporter.otlphttp.loki.input]
+    metrics = [otelcol.exporter.prometheus.prometheus.input]
+  }
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "tempo:4317"
+    tls {
+      insecure = true
+    }
+  }
+}
+
+otelcol.exporter.otlphttp "loki" {
+  client {
+    endpoint = "http://loki:3100/otlp"
+  }
+}
+
+otelcol.exporter.prometheus "prometheus" {
+  include_target_info = true
+  forward_to          = [prometheus.remote_write.prometheus.receiver]
+}
+
+prometheus.remote_write "prometheus" {
+  endpoint {
+    url = "http://prometheus:9090/api/v1/write"
+  }
+}

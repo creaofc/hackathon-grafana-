@@ -1,0 +1,29 @@
+groups:
+  - name: aether_guardrails
+    rules:
+      - alert: AetherLowAverageTrust
+        expr: (sum(rate(aether_trust_score_sum[5m])) / sum(rate(aether_trust_score_count[5m]))) < 60
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AETHER AI average answer trust score below 60"
+          description: "Average answer trust score has remained below 60 for 5m (current: {{ $value | printf \"%.1f\" }})."
+
+      - alert: AetherLoopBlockedSpike
+        expr: increase(aether_loops_blocked_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "AETHER AI inline loop blocker triggered"
+          description: "Repeated tool-call loop was blocked inline within the last 5 minutes."
+
+      - alert: AetherBudgetHardStop
+        expr: increase(aether_budget_events_total{level="hard_stop_100"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "AETHER AI session budget hard stop triggered"
+          description: "A conversation exceeded 100% of its token or INR session budget."

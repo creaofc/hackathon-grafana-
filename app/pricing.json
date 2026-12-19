@@ -1,0 +1,25 @@
+{
+  "usd_to_inr": 85.0,
+  "chat": {
+    "aether-primary-mock": {
+      "promptPrice": 0.0025,
+      "completionPrice": 0.01
+    },
+    "aether-fallback-mock": {
+      "promptPrice": 0.00015,
+      "completionPrice": 0.0006
+    },
+    "gpt-4o": {
+      "promptPrice": 0.0025,
+      "completionPrice": 0.01
+    },
+    "gpt-4o-mini": {
+      "promptPrice": 0.00015,
+      "completionPrice": 0.0006
+    },
+    "default": {
+      "promptPrice": 0.001,
+      "completionPrice": 0.003
+    }
+  }
+}
